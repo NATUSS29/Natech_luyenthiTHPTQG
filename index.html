@@ -5,6 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Natech — Hệ Thống Luyện Thi &amp; Đề Trắc Nghiệm</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['\\(', '\\)']],
+        displayMath: [['\\[', '\\]']],
+        processEscapes: true
+      },
+      options: {
+        skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code']
+      },
+      startup: { typeset: false }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth.js/1.6.0/mammoth.browser.min.js"></script>
@@ -566,6 +580,13 @@
               <div>
                 <h4 class="text-sm font-extrabold text-indigo-950">Tạo câu hỏi bằng cú pháp</h4>
                 <p class="text-xs text-slate-600 mt-1">Mỗi dòng là một câu hỏi. Hệ thống tự nhận dạng và thêm vào đúng Phần I, II hoặc III.</p>
+                <div class="rounded-lg bg-white/80 border border-indigo-100 p-3 text-[11px] text-slate-600 space-y-1.5">
+                  <p><strong class="text-indigo-900">Ký tự thường:</strong> Có thể nhập trực tiếp °C, π, √, ∛, ≤, ≥, ≠, ∞, ², ₁, →, ½, ⅓... và xuống dòng bằng <code>//n</code>.</p>
+                  <p><strong class="text-indigo-900">Công thức Toán học (LaTeX):</strong> Đặt công thức trong <code>\( ... \)</code> để hiển thị cùng dòng hoặc <code>\[ ... \]</code> để hiển thị riêng một dòng. Ví dụ: <code>\(\frac{a}{b}\)</code>, <code>\(\sqrt{x}\)</code>, <code>\(\sqrt[3]{x}\)</code>, <code>\(x^2 + y_1\)</code>.</p>
+                  <p><strong class="text-indigo-900">Công thức nâng cao:</strong> <code>\(\frac{x+1}{x-1}\)</code>, <code>\(\int_0^1 x^2\,dx\)</code>, <code>\(\sum_{i=1}^{n} i\)</code>, <code>\(\lim_{x\to 0}\frac{\sin x}{x}\)</code>.</p>
+                  <p><strong class="text-indigo-900">Mã ký tự:</strong> Dùng dạng <code>[U+00B0]</code> để chèn °, <code>[U+03C0]</code> để chèn π, <code>[U+221A]</code> để chèn √; cũng có thể dùng mã HTML như <code>[&#176;]</code>.</p>
+                  <p><strong class="text-indigo-900">Ví dụ:</strong> <code>#tracnghiem|A|Tính giá trị \(\frac{1}{2}+\sqrt{9}\)//nChọn đáp án đúng.|\(\frac{5}{2}\)|\(\frac{7}{2}\)|\(\frac{9}{2}\)|\(\frac{11}{2}\)</code></p>
+                </div>
               </div>
               <textarea id="questionSyntaxInput" rows="5"
                 placeholder="#tracnghiem|A|Nội dung câu hỏi?|Phương án A|Phương án B|Phương án C|Phương án D&#10;#dungsai|Đ-S-S-Đ|Nội dung câu hỏi?|Ý 1|Ý 2|Ý 3|Ý 4&#10;#traloingan|5;5,0|Nội dung câu hỏi"
@@ -2466,7 +2487,7 @@
           html += `
             <div id="${domId}" class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 transition">
               <div class="text-xs font-bold text-blue-700 uppercase">Câu ${qIndex} • Phần I</div>
-              <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">${escapeHtml(q.prompt)}</p>
+              <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1 whitespace-pre-wrap break-words">${escapeHtml(q.prompt)}</p>
               ${renderSingleImageHtml(singleImg, `Câu ${qIndex}`)}
               <div class="mt-3.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 ${(q.options || []).map((opt, optIdx) => `
@@ -2475,7 +2496,7 @@
                     <input type="radio" name="mcq_${q.id}" value="${optIdx}"
                       onchange="selectMcqOption('${escapeHtml(q.id)}', ${optIdx})"
                       class="mt-1 accent-blue-700" />
-                    <span class="text-sm text-slate-800"><strong>${letters[optIdx]}.</strong> ${escapeHtml(opt)}</span>
+                    <span class="text-sm text-slate-800 whitespace-pre-wrap break-words"><strong>${letters[optIdx]}.</strong> ${escapeHtml(opt)}</span>
                   </label>
                 `).join('')}
               </div>
@@ -2495,12 +2516,12 @@
           html += `
             <div id="${domId}" class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 transition">
               <div class="text-xs font-bold text-emerald-700 uppercase">Câu ${qIndex} • Phần II (Đúng / Sai)</div>
-              <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">${escapeHtml(q.prompt)}</p>
+              <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1 whitespace-pre-wrap break-words">${escapeHtml(q.prompt)}</p>
               ${renderSingleImageHtml(singleImg, `Câu ${qIndex}`)}
               <div class="mt-3.5 space-y-2.5">
                 ${(q.statements || []).map((st, sIdx) => `
                   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
-                    <span class="text-sm text-slate-800"><strong>${subLabels[sIdx]})</strong> ${escapeHtml(st.text)}</span>
+                    <span class="text-sm text-slate-800 whitespace-pre-wrap break-words"><strong>${subLabels[sIdx]})</strong> ${escapeHtml(st.text)}</span>
                     <div class="flex items-center gap-2 shrink-0">
                       <label id="word-tf-pill-${q.id}-${sIdx}-true"
                         class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 cursor-pointer transition select-none">
@@ -2533,7 +2554,7 @@
           html += `
             <div id="${domId}" class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 transition space-y-3">
               <div class="text-xs font-bold text-amber-800 uppercase">Câu ${qIndex} • Phần III (Trả lời ngắn)</div>
-              <p class="text-sm sm:text-base font-semibold text-slate-900">${escapeHtml(q.prompt)}</p>
+              <p class="text-sm sm:text-base font-semibold text-slate-900 whitespace-pre-wrap break-words">${escapeHtml(q.prompt)}</p>
               ${renderSingleImageHtml(singleImg, `Câu ${qIndex}`)}
               <div class="max-w-md">
                 <label for="short-ans-input-${escapeHtml(q.id)}" class="block text-xs font-semibold text-slate-600 mb-1">
@@ -2895,7 +2916,7 @@
                 return `<div class="${cls}">${letters[oIdx]}. ${escapeHtml(opt)}</div>`;
               }).join('')}
             </div>
-            ${q.explanation ? `<div class="mt-3 p-3 rounded-xl bg-slate-50 text-xs text-slate-700"><strong>Giải thích:</strong> ${escapeHtml(q.explanation)}</div>` : ''}
+            ${q.explanation ? `<div class="mt-3 p-3 rounded-xl bg-slate-50 text-xs text-slate-700 whitespace-pre-wrap break-words"><strong>Giải thích:</strong> ${escapeHtml(q.explanation)}</div>` : ''}
           </div>
         `;
         idx += 1;
@@ -2919,7 +2940,7 @@
                 const ok = chosen === st.isTrue;
                 return `
                   <div class="p-3 rounded-xl border ${ok ? 'border-emerald-300 bg-emerald-100/70' : 'border-rose-300 bg-rose-100/70'} text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <span><strong>${subLabels[sIdx]})</strong> ${escapeHtml(st.text)}</span>
+                    <span class="whitespace-pre-wrap break-words"><strong>${subLabels[sIdx]})</strong> ${escapeHtml(st.text)}</span>
                     <span class="text-xs font-semibold shrink-0">
                       Bạn chọn: <strong>${chosen === true ? 'Đúng' : chosen === false ? 'Sai' : 'Chưa chọn'}</strong> |
                       Đáp án: <strong class="text-emerald-900">${st.isTrue ? 'Đúng' : 'Sai'}</strong>
@@ -2928,7 +2949,7 @@
                 `;
               }).join('')}
             </div>
-            ${q.explanation ? `<div class="mt-3 p-3 rounded-xl bg-slate-50 text-xs text-slate-700"><strong>Giải thích:</strong> ${escapeHtml(q.explanation)}</div>` : ''}
+            ${q.explanation ? `<div class="mt-3 p-3 rounded-xl bg-slate-50 text-xs text-slate-700 whitespace-pre-wrap break-words"><strong>Giải thích:</strong> ${escapeHtml(q.explanation)}</div>` : ''}
           </div>
         `;
         idx += 1;
@@ -2958,7 +2979,7 @@
                 <strong class="text-emerald-950">${escapeHtml(q.answer)}</strong>
               </div>
             </div>
-            ${q.explanation ? `<div class="mt-3 p-3 rounded-xl bg-slate-50 text-xs text-slate-700"><strong>Giải thích:</strong> ${escapeHtml(q.explanation)}</div>` : ''}
+            ${q.explanation ? `<div class="mt-3 p-3 rounded-xl bg-slate-50 text-xs text-slate-700 whitespace-pre-wrap break-words"><strong>Giải thích:</strong> ${escapeHtml(q.explanation)}</div>` : ''}
           </div>
         `;
         idx += 1;
@@ -3850,6 +3871,26 @@
       `;
     }
 
+    // Chuyển cú pháp gõ nhanh thành nội dung thật:
+    // //n = xuống dòng; [U+00B0] / [0x00B0] = ký tự Unicode;
+    // [&#176;] hoặc [&#xB0;] = mã HTML số.
+    function decodeQuestionSyntaxText(value) {
+      return String(value ?? '')
+        .replace(/\/\/n/gi, '\n')
+        .replace(/\[(?:U\+|0x)([0-9a-f]{1,6})\]/gi, (match, hex) => {
+          const codePoint = parseInt(hex, 16);
+          return codePoint <= 0x10FFFF && !(codePoint >= 0xD800 && codePoint <= 0xDFFF)
+            ? String.fromCodePoint(codePoint) : match;
+        })
+        .replace(/\[&#(x[0-9a-f]+|[0-9]+);?\]/gi, (match, code) => {
+          const codePoint = code[0].toLowerCase() === 'x'
+            ? parseInt(code.slice(1), 16) : parseInt(code, 10);
+          return Number.isInteger(codePoint) && codePoint >= 0 &&
+            codePoint <= 0x10FFFF && !(codePoint >= 0xD800 && codePoint <= 0xDFFF)
+            ? String.fromCodePoint(codePoint) : match;
+        });
+    }
+
     function addQuestionsFromSyntax() {
       const input = document.getElementById('questionSyntaxInput');
       const status = document.getElementById('questionSyntaxStatus');
@@ -3858,7 +3899,7 @@
       const errors = [];
 
       lines.forEach((line, index) => {
-        const parts = line.split('|').map(part => part.trim());
+        const parts = line.split('|').map(part => decodeQuestionSyntaxText(part.trim()));
         const type = (parts.shift() || '').toLowerCase();
         let answerToken = '';
         if (type === '#tracnghiem' || type === '#dungsai' || type === '#traloingan') answerToken = parts.shift() || '';
@@ -3939,8 +3980,8 @@
             <button type="button" onclick="deleteEditorQuestion(this)" class="text-xs text-rose-700 hover:underline ml-1">Xóa câu</button>
           </div>
         </div>
-        <input type="text" placeholder="Nội dung câu hỏi..." value="${escapeHtml(data?.prompt || '')}"
-          class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm mcq-prompt" />
+        <textarea rows="3" placeholder="Nội dung câu hỏi... (có thể xuống dòng)"
+          class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm mcq-prompt resize-y">${escapeHtml(data?.prompt || '')}</textarea>
         ${buildSingleImageEditorBlockHtml(singleImg)}
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
           ${['A', 'B', 'C', 'D'].map((lbl, idx) => `
@@ -3949,13 +3990,13 @@
                 onchange="this.closest('.editor-mcq-item').querySelector('.mcq-correct-select').value = '${idx}'"
                 class="accent-emerald-700 mcq-correct" title="Chọn ${lbl} làm đáp án đúng" />
               <span class="text-xs font-bold text-slate-700">${lbl}.</span>
-              <input type="text" placeholder="Phương án ${lbl}" value="${escapeHtml(opts[idx] || '')}"
-                class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs mcq-opt" />
+              <textarea rows="2" placeholder="Phương án ${lbl} (có thể xuống dòng)"
+                class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs mcq-opt resize-y">${escapeHtml(opts[idx] || '')}</textarea>
             </div>
           `).join('')}
         </div>
-        <input type="text" placeholder="Giải thích chi tiết (tùy chọn)..." value="${escapeHtml(data?.explanation || '')}"
-          class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs mcq-expl" />
+        <textarea rows="2" placeholder="Giải thích chi tiết (tùy chọn, có thể xuống dòng)..."
+          class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs mcq-expl resize-y">${escapeHtml(data?.explanation || '')}</textarea>
       `;
 
       const selectEl = card.querySelector('.mcq-correct-select');
@@ -3988,8 +4029,8 @@
           <span class="text-xs font-bold text-emerald-800"><span class="editor-question-number">Câu</span> — Đúng / Sai (4 ý a, b, c, d)</span>
           <button type="button" onclick="deleteEditorQuestion(this)" class="text-xs text-rose-700 hover:underline">Xóa câu</button>
         </div>
-        <input type="text" placeholder="Phần dẫn chung của câu hỏi..." value="${escapeHtml(data?.prompt || '')}"
-          class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tf-prompt" />
+        <textarea rows="3" placeholder="Phần dẫn chung của câu hỏi... (có thể xuống dòng)"
+          class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tf-prompt resize-y">${escapeHtml(data?.prompt || '')}</textarea>
         ${buildSingleImageEditorBlockHtml(singleImg)}
         <div class="space-y-2">
           ${subLabels.map((lbl, idx) => {
@@ -3997,8 +4038,8 @@
             return `
               <div class="flex flex-col sm:flex-row sm:items-center gap-2">
                 <span class="text-xs font-bold text-slate-700 w-5">${lbl})</span>
-                <input type="text" placeholder="Mệnh đề ${lbl}..." value="${escapeHtml(st.text || '')}"
-                  class="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs tf-st-text" />
+                <textarea rows="2" placeholder="Mệnh đề ${lbl}... (có thể xuống dòng)"
+                  class="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs tf-st-text resize-y">${escapeHtml(st.text || '')}</textarea>
                 <select class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold tf-st-bool">
                   <option value="true" ${st.isTrue ? 'selected' : ''}>Đúng</option>
                   <option value="false" ${!st.isTrue ? 'selected' : ''}>Sai</option>
@@ -4007,8 +4048,8 @@
             `;
           }).join('')}
         </div>
-        <input type="text" placeholder="Giải thích chi tiết (tùy chọn)..." value="${escapeHtml(data?.explanation || '')}"
-          class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs tf-expl" />
+        <textarea rows="2" placeholder="Giải thích chi tiết (tùy chọn, có thể xuống dòng)..."
+          class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs tf-expl resize-y">${escapeHtml(data?.explanation || '')}</textarea>
       `;
       wrap.appendChild(card);
       renumberEditorQuestions();
@@ -4026,19 +4067,19 @@
           <span class="text-xs font-bold text-amber-900"><span class="editor-question-number">Câu</span> — Trả lời ngắn (Điền đáp án)</span>
           <button type="button" onclick="deleteEditorQuestion(this)" class="text-xs text-rose-700 hover:underline">Xóa câu</button>
         </div>
-        <input type="text" placeholder="Nội dung câu hỏi trả lời ngắn..." value="${escapeHtml(data?.prompt || '')}"
-          class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm short-prompt" />
+        <textarea rows="3" placeholder="Nội dung câu hỏi trả lời ngắn... (có thể xuống dòng)"
+          class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm short-prompt resize-y">${escapeHtml(data?.prompt || '')}</textarea>
         ${buildSingleImageEditorBlockHtml(singleImg)}
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div>
             <label class="block text-[11px] font-semibold text-slate-700 mb-1">Đáp án đúng * (nhiều đáp án cách nhau bằng |)</label>
-            <input type="text" placeholder="Ví dụ: 12 hoặc 1,5|1.5" value="${escapeHtml(data?.answer || '')}"
-              class="w-full px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50/60 text-xs font-semibold short-answer" />
+            <textarea rows="2" placeholder="Ví dụ: 12 hoặc 1,5|1.5"
+              class="w-full px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50/60 text-xs font-semibold short-answer resize-y">${escapeHtml(data?.answer || '')}</textarea>
           </div>
           <div>
             <label class="block text-[11px] font-semibold text-slate-700 mb-1">Giải thích chi tiết (tùy chọn)</label>
-            <input type="text" placeholder="Hướng dẫn giải ngắn gọn..." value="${escapeHtml(data?.explanation || '')}"
-              class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs short-expl" />
+            <textarea rows="2" placeholder="Hướng dẫn giải (có thể xuống dòng)..."
+              class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs short-expl resize-y">${escapeHtml(data?.explanation || '')}</textarea>
           </div>
         </div>
       `;
@@ -4361,6 +4402,29 @@
       renderQuizList();
       initCloudSync();
     }
+
+
+    // Tự động hiển thị công thức LaTeX trong câu hỏi/đáp án sau khi nội dung được thêm vào trang.
+    function typesetMathInNode(node) {
+      if (!node || node.nodeType !== 1 || !window.MathJax || !window.MathJax.typesetPromise) return;
+      if (node.matches && node.matches('textarea, input, script, style, code, pre')) return;
+      const content = node.textContent || '';
+      if (!/(\\\(|\\\[)/.test(content)) return;
+      if (node.dataset && node.dataset.mathTypeset === '1') return;
+      window.MathJax.typesetPromise([node]).then(() => {
+        if (node.dataset) node.dataset.mathTypeset = '1';
+      }).catch(err => console.warn('MathJax render error:', err));
+    }
+
+    const mathObserver = new MutationObserver(mutations => {
+      for (const mutation of mutations) {
+        for (const addedNode of mutation.addedNodes) {
+          typesetMathInNode(addedNode);
+        }
+      }
+    });
+    mathObserver.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('load', () => typesetMathInNode(document.body));
 
     initApp();
   </script>
