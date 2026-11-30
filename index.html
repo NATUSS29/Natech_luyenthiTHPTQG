@@ -1247,14 +1247,60 @@
       imgEl.src = '';
     }
 
-    function parseImageLines(raw) {
-      if (Array.isArray(raw)) {
-        return raw.map(s => String(s || '').trim()).filter(Boolean);
+    // Tự chuyển link chia sẻ Google Drive thành link ảnh Thumbnail dùng được trong thẻ <img>.
+    // Hỗ trợ /file/d/ID/view, /file/d/ID/preview, /open?id=ID và link uc?id=ID.
+    function normalizeGoogleDriveImageUrl(value) {
+      const raw = String(value || '').trim();
+      if (!raw) return '';
+
+      // Đã là link thumbnail thì chuẩn hóa kích thước, không chuyển lặp.
+      if (/drive\.google\.com\/thumbnail\?/i.test(raw)) {
+        try {
+          const url = new URL(raw);
+          const id = url.searchParams.get('id');
+          if (id) {
+            const result = new URL('https://drive.google.com/thumbnail');
+            result.searchParams.set('id', id);
+            result.searchParams.set('sz', url.searchParams.get('sz') || 'w1200');
+            const resourceKey = url.searchParams.get('resourcekey');
+            if (resourceKey) result.searchParams.set('resourcekey', resourceKey);
+            return result.toString();
+          }
+        } catch (_) {}
+        return raw;
       }
-      return String(raw || '')
-        .split(/\r?\n/)
-        .map(s => s.trim())
-        .filter(Boolean);
+
+      if (!/^(https?:\/\/)?(drive\.google\.com|docs\.google\.com)\//i.test(raw)) {
+        return raw;
+      }
+
+      try {
+        const url = new URL(raw.startsWith('http') ? raw : `https://${raw}`);
+        let id = url.searchParams.get('id') || '';
+        const pathMatch = url.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/i);
+        if (!id && pathMatch) id = pathMatch[1];
+
+        if (!id) return raw;
+
+        const result = new URL('https://drive.google.com/thumbnail');
+        result.searchParams.set('id', id);
+        result.searchParams.set('sz', 'w1200');
+
+        // Giữ resource key nếu Google Drive cung cấp trong link chia sẻ.
+        const resourceKey = url.searchParams.get('resourcekey');
+        if (resourceKey) result.searchParams.set('resourcekey', resourceKey);
+
+        return result.toString();
+      } catch (_) {
+        return raw;
+      }
+    }
+
+    function parseImageLines(raw) {
+      const values = Array.isArray(raw)
+        ? raw.map(s => String(s || '').trim()).filter(Boolean)
+        : String(raw || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      return values.map(normalizeGoogleDriveImageUrl);
     }
 
     function toggleMobileMenu(event) {
@@ -3798,6 +3844,17 @@
       updateQuestionImagePreview(card);
     }
 
+    function normalizeQuestionImageUrlOnBlur(inputEl) {
+      if (!inputEl) return;
+      const converted = normalizeGoogleDriveImageUrl(inputEl.value);
+      if (converted && converted !== inputEl.value.trim()) {
+        inputEl.value = converted;
+        const card = inputEl.closest('.editor-question-card');
+        if (card) updateQuestionImagePreview(card);
+        showToast('Đã tự chuyển link Google Drive thành link Thumbnail.');
+      }
+    }
+
     function clearQuestionSingleImage(btnEl) {
       const card = btnEl.closest('.editor-question-card');
       if (!card) return;
@@ -3815,7 +3872,8 @@
       const previewImg = card.querySelector('.question-image-preview-img');
       const previewMeta = card.querySelector('.question-image-preview-meta');
       const hiddenVal = card.querySelector('.question-image-data')?.value?.trim() || '';
-      const urlVal = card.querySelector('.question-image-url')?.value?.trim() || '';
+      const rawUrlVal = card.querySelector('.question-image-url')?.value?.trim() || '';
+      const urlVal = normalizeGoogleDriveImageUrl(rawUrlVal);
       const activeSrc = hiddenVal || urlVal;
 
       if (!previewWrap || !previewImg) return;
@@ -3855,9 +3913,10 @@
             <input type="file" accept="image/*"
               onchange="handleQuestionSingleFileUpload(this)"
               class="block w-full text-xs text-slate-700 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-100 file:text-blue-950 hover:file:bg-blue-200 question-image-file" />
-            <input type="url" placeholder="Hoặc dán 1 link URL ảnh (https://...)"
+            <input type="url" placeholder="Dán link ảnh hoặc link chia sẻ Google Drive"
               value="${urlValue}"
               oninput="handleQuestionImageUrlChange(this)"
+              onblur="normalizeQuestionImageUrlOnBlur(this)"
               class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs question-image-url" />
           </div>
           <input type="hidden" class="question-image-data" value="${hiddenData}" />
@@ -4217,7 +4276,7 @@
       for (const [idx, card] of Array.from(document.querySelectorAll('#editorMcqList .editor-mcq-item')).entries()) {
         const prompt = card.querySelector('.mcq-prompt').value.trim();
         const rawImg = card.querySelector('.question-image-data')?.value?.trim()
-          || card.querySelector('.question-image-url')?.value?.trim()
+          || normalizeGoogleDriveImageUrl(card.querySelector('.question-image-url')?.value?.trim() || '')
           || '';
         const singleImage = rawImg ? await compressSingleImageToLimit(rawImg, SAFE_STORED_IMAGE_BYTES) : '';
         const optInputs = Array.from(card.querySelectorAll('.mcq-opt'));
@@ -4243,7 +4302,7 @@
       for (const [idx, card] of Array.from(document.querySelectorAll('#editorTfList .editor-tf-item')).entries()) {
         const prompt = card.querySelector('.tf-prompt').value.trim();
         const rawImg = card.querySelector('.question-image-data')?.value?.trim()
-          || card.querySelector('.question-image-url')?.value?.trim()
+          || normalizeGoogleDriveImageUrl(card.querySelector('.question-image-url')?.value?.trim() || '')
           || '';
         const singleImage = rawImg ? await compressSingleImageToLimit(rawImg, SAFE_STORED_IMAGE_BYTES) : '';
         const texts = Array.from(card.querySelectorAll('.tf-st-text'));
@@ -4268,7 +4327,7 @@
       for (const [idx, card] of Array.from(document.querySelectorAll('#editorShortList .editor-short-item')).entries()) {
         const prompt = card.querySelector('.short-prompt').value.trim();
         const rawImg = card.querySelector('.question-image-data')?.value?.trim()
-          || card.querySelector('.question-image-url')?.value?.trim()
+          || normalizeGoogleDriveImageUrl(card.querySelector('.question-image-url')?.value?.trim() || '')
           || '';
         const singleImage = rawImg ? await compressSingleImageToLimit(rawImg, SAFE_STORED_IMAGE_BYTES) : '';
         const answer = card.querySelector('.short-answer').value.trim();
