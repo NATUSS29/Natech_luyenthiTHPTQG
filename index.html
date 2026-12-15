@@ -130,6 +130,9 @@
       background-color: #fffbeb !important;
     }
 
+    /* Lightbox phải nằm trên lớp giao diện làm bài toàn màn hình */
+    #imageLightboxModal { z-index: 100 !important; }
+
     /* Natech: chế độ làm bài toàn màn hình */
     body.natech-exam-active { overflow: hidden !important; }
     #quizView.natech-exam-fullscreen {
@@ -1278,11 +1281,30 @@
       statusEl.textContent = `Khung lăn chuột (${totalCount} ảnh) — Đang xem trang ${activeIdx + 1} / ${totalCount}`;
     }
 
+    let natechLightboxOriginalParent = null;
+    let natechLightboxOriginalNextSibling = null;
+
     function openImageLightbox(src, caption = 'Hình ảnh đề thi') {
       if (!src) return;
       const modal = document.getElementById('imageLightboxModal');
       const imgEl = document.getElementById('lightboxImageEl');
       const capEl = document.getElementById('lightboxCaption');
+
+      // Khi đang thi bằng Fullscreen API, chỉ phần tử quizView và các phần tử
+      // con của nó được hiển thị. Đưa lightbox vào quizView để tránh bị lớp
+      // fullscreen che khuất (trước đây modal nằm ngoài quizView).
+      const quizView = document.getElementById('quizView');
+      if (quizView && quizView.classList.contains('natech-exam-fullscreen')) {
+        if (modal.parentElement !== quizView) {
+          if (!natechLightboxOriginalParent) {
+            natechLightboxOriginalParent = modal.parentElement;
+            natechLightboxOriginalNextSibling = modal.nextSibling;
+          }
+          quizView.appendChild(modal);
+        }
+        modal.style.zIndex = '100';
+      }
+
       imgEl.src = src;
       capEl.textContent = caption || 'Hình ảnh đề thi';
       modal.classList.remove('hidden-modal');
@@ -1293,6 +1315,19 @@
       const imgEl = document.getElementById('lightboxImageEl');
       modal.classList.add('hidden-modal');
       imgEl.src = '';
+
+      // Trả modal về vị trí gốc sau khi đóng để không ảnh hưởng các màn hình khác.
+      if (natechLightboxOriginalParent && modal.parentElement !== natechLightboxOriginalParent) {
+        if (natechLightboxOriginalNextSibling &&
+            natechLightboxOriginalNextSibling.parentNode === natechLightboxOriginalParent) {
+          natechLightboxOriginalParent.insertBefore(modal, natechLightboxOriginalNextSibling);
+        } else {
+          natechLightboxOriginalParent.appendChild(modal);
+        }
+        modal.style.zIndex = '';
+        natechLightboxOriginalParent = null;
+        natechLightboxOriginalNextSibling = null;
+      }
     }
 
     // Tự chuyển link chia sẻ Google Drive thành link ảnh Thumbnail dùng được trong thẻ <img>.
