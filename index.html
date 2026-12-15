@@ -129,6 +129,37 @@
       border-color: #d97706 !important;
       background-color: #fffbeb !important;
     }
+
+    /* Natech: chế độ làm bài toàn màn hình */
+    body.natech-exam-active { overflow: hidden !important; }
+    #quizView.natech-exam-fullscreen {
+      position: fixed !important;
+      inset: 0 !important;
+      z-index: 60 !important;
+      width: 100vw !important;
+      height: 100dvh !important;
+      max-width: none !important;
+      margin: 0 !important;
+      padding: 12px !important;
+      overflow-y: auto !important;
+      overflow-x: hidden !important;
+      background: #f1f5f9 !important;
+      border-radius: 0 !important;
+      overscroll-behavior: contain;
+    }
+    @media (min-width: 640px) {
+      #quizView.natech-exam-fullscreen { padding: 20px 24px !important; }
+    }
+    #quizView.natech-exam-fullscreen > .grid {
+      max-width: 1500px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    #quizView.natech-exam-fullscreen > div:first-child {
+      max-width: 1500px;
+      margin-left: auto;
+      margin-right: auto;
+    }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col">
@@ -401,6 +432,10 @@
             <span class="text-xs font-bold uppercase text-blue-700">Kết quả bài làm</span>
             <h2 id="resultQuizTitle" class="text-xl font-extrabold text-slate-900 mt-0.5"></h2>
             <p id="resultMeta" class="text-xs text-slate-600 mt-1"></p>
+            <div id="tabSwitchViolationNotice" class="hidden mt-3 p-4 rounded-xl border-2 border-rose-300 bg-rose-50 text-rose-950" role="alert" aria-live="assertive">
+              <div class="font-extrabold text-sm">⚠️ PHÁT HIỆN GIAN LẬN / VI PHẠM QUY ĐỊNH THI</div>
+              <p class="text-sm mt-1">Hệ thống phát hiện bạn đã rời khỏi tab làm bài quá 5 giây. Natech đã tự động chấm điểm, lưu bài thi của thí sinh và kết thúc bài thi.</p>
+            </div>
           </div>
           <div class="px-5 py-3 rounded-2xl bg-blue-50 border border-blue-200 text-center">
             <div class="text-xs font-semibold text-blue-800">Điểm số</div>
@@ -558,6 +593,16 @@
               <label class="block text-xs font-semibold text-slate-700 mb-1">Thời gian làm bài (phút)</label>
               <input id="editorDuration" type="number" min="1" max="300" value="15"
                 class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+            <div class="sm:col-span-2 p-3 rounded-xl border border-amber-200 bg-amber-50">
+              <label class="block text-xs font-bold text-amber-950 mb-1" for="editorAntiCheat">
+                Chế độ chống gian lận
+              </label>
+              <select id="editorAntiCheat" class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-sm">
+                <option value="off">Không chống gian lận — cho phép chuyển tab</option>
+                <option value="on">Bật chống gian lận — rời tab từ 5 giây sẽ tự động nộp bài</option>
+              </select>
+              <p class="text-[11px] text-amber-900 mt-1.5">Khi bật, nếu thí sinh chuyển tab/ẩn cửa sổ liên tục từ 5 giây, Natech sẽ thông báo phát hiện vi phạm, tự động chấm điểm, lưu kết quả và kết thúc bài.</p>
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Nhãn ưu tiên</label>
@@ -874,7 +919,7 @@
   </div>
 
   <!-- MODAL XÁC NHẬN -->
-  <div id="confirmModal" class="hidden-modal fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+  <div id="confirmModal" class="hidden-modal fixed inset-0 z-[80] bg-slate-900/60 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 space-y-4">
       <h3 id="confirmModalTitle" class="text-lg font-extrabold text-slate-900"></h3>
       <p id="confirmModalDesc" class="text-sm text-slate-600"></p>
@@ -1005,6 +1050,9 @@
     let pendingGuestQuizId = null;
     let activeQuiz = null;
     let userAnswers = { mcq: {}, tf: {}, short: {} };
+    let natechTabSwitchTimer = null;
+    let natechTabHiddenAt = 0;
+    let natechSubmitInProgress = false;
     let quizTimerInterval = null;
     let remainingSeconds = 0;
     let pendingConfirmCallback = null;
@@ -1890,6 +1938,11 @@
     }
 
     function goHome() {
+      // Không cho chuyển trang khỏi bài thi chỉ bằng một cú bấm nhầm.
+      if (activeQuiz && !document.getElementById('quizView').classList.contains('hidden')) {
+        cancelQuiz();
+        return;
+      }
       if (quizTimerInterval) {
         clearInterval(quizTimerInterval);
         quizTimerInterval = null;
@@ -2266,13 +2319,26 @@
 
       window.location.hash = `quiz=${encodeURIComponent(found.id)}`;
       activeQuiz = JSON.parse(JSON.stringify(found));
+      natechSubmitInProgress = false;
+      clearNatechTabSwitchTimer();
       activeQuiz.shortQuestions = activeQuiz.shortQuestions || [];
       userAnswers = { mcq: {}, tf: {}, short: {} };
       remainingSeconds = Math.max(1, Number(activeQuiz.durationMinutes || 15)) * 60;
       mobileWordViewMode = 'both';
 
       hideAllViews();
-      document.getElementById('quizView').classList.remove('hidden');
+      const quizViewEl = document.getElementById('quizView');
+      quizViewEl.classList.remove('hidden');
+      quizViewEl.classList.add('natech-exam-fullscreen');
+      document.body.classList.add('natech-exam-active');
+
+      // Tạo một nấc lịch sử dự phòng để nút Back không thoát thẳng khỏi bài thi.
+      try {
+        history.pushState({ natechQuizGuard: true }, '', window.location.href);
+      } catch (e) {}
+
+      // Yêu cầu trình duyệt bật Fullscreen; nếu không được hỗ trợ, lớp phủ CSS vẫn giữ giao diện toàn màn hình.
+      requestNatechFullscreen();
 
       const wordTabBar = document.getElementById('mobileWordTabBar');
       if (wordTabBar) {
@@ -2708,8 +2774,10 @@
         'Thoát bài làm',
         'Kết quả làm bài hiện tại sẽ không được lưu nếu bạn thoát ngay bây giờ. Tiếp tục?',
         () => {
-          if (activeQuiz && activeQuiz.id) {
-            openQuizDetailView(activeQuiz.id);
+          const quizIdToReturn = activeQuiz && activeQuiz.id;
+          leaveNatechExamMode();
+          if (quizIdToReturn) {
+            openQuizDetailView(quizIdToReturn);
           } else {
             goHome();
           }
@@ -2744,13 +2812,14 @@
       return name;
     }
 
-    async function submitQuiz() {
+    async function submitQuiz(submitReason = 'manual') {
+      if (natechSubmitInProgress || !activeQuiz) return;
+      natechSubmitInProgress = true;
+      clearNatechTabSwitchTimer();
       if (quizTimerInterval) {
         clearInterval(quizTimerInterval);
         quizTimerInterval = null;
       }
-      if (!activeQuiz) return;
-
       const mcqList = activeQuiz.mcqQuestions || [];
       const tfList = activeQuiz.tfQuestions || [];
       const shortList = activeQuiz.shortQuestions || [];
@@ -2801,6 +2870,8 @@
         quizType: activeQuiz.quizType || 'exam',
         quizTitle: activeQuiz.title,
         subject: activeQuiz.subject,
+        submitReason,
+        terminatedForTabSwitch: submitReason === 'tab_switch',
         mcqCorrect,
         mcqTotal: mcqList.length,
         tfFullCorrect,
@@ -2812,7 +2883,11 @@
         quizSnapshot: JSON.parse(JSON.stringify(activeQuiz))
       };
 
+      leaveNatechExamMode();
       renderResultView(record);
+      if (submitReason === 'tab_switch') {
+        showToast('PHÁT HIỆN GIAN LẬN: Hệ thống đã tự động chấm điểm, lưu bài thi của thí sinh và kết thúc bài thi.', true);
+      }
 
       try {
         await db.collection(COLLECTIONS.HISTORY).doc(attemptId).set(record);
@@ -2835,8 +2910,11 @@
 
       document.getElementById('resultQuizTitle').textContent = record.quizTitle;
       document.getElementById('resultMeta').textContent =
-        `Dạng: ${typeLabel} • Thí sinh: ${identityText} • Nộp lúc: ${new Date(record.timestamp).toLocaleString('vi-VN')}`;
+        `Dạng: ${typeLabel} • Thí sinh: ${identityText} • Nộp lúc: ${new Date(record.timestamp).toLocaleString('vi-VN')}` +
+        (record.terminatedForTabSwitch ? ' • BÀI THI ĐÃ TỰ ĐỘNG KẾT THÚC DO RỜI TAB QUÁ 5 GIÂY' : '');
       document.getElementById('resultScore').textContent = Number(record.score).toFixed(2);
+      const violationNotice = document.getElementById('tabSwitchViolationNotice');
+      if (violationNotice) violationNotice.classList.toggle('hidden', !record.terminatedForTabSwitch);
 
       document.getElementById('resultBreakdown').innerHTML = `
         <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
@@ -3715,6 +3793,7 @@
       document.getElementById('editorAccessMode').value = 'public';
       document.getElementById('editorExamStatus').value = 'open';
       document.getElementById('editorDuration').value = '15';
+      document.getElementById('editorAntiCheat').value = 'off';
       document.getElementById('editorDescription').value = '';
       document.querySelectorAll('.editor-tag-checkbox').forEach(cb => { cb.checked = false; });
 
@@ -3752,6 +3831,7 @@
       document.getElementById('editorAccessMode').value = q.accessMode || 'public';
       document.getElementById('editorExamStatus').value = q.examStatus || 'open';
       document.getElementById('editorDuration').value = String(q.durationMinutes || 15);
+      document.getElementById('editorAntiCheat').value = q.antiCheatEnabled ? 'on' : 'off';
       document.getElementById('editorDescription').value = q.description || '';
 
       const qTags = Array.isArray(q.tags) ? q.tags : [];
@@ -4161,6 +4241,7 @@
       const rawTags = Array.from(document.querySelectorAll('.editor-tag-checkbox:checked')).map(cb => cb.value);
       const tags = sortTagsByPriority(rawTags);
       const durationMinutes = Math.max(1, Number(document.getElementById('editorDuration').value || 15));
+      const antiCheatEnabled = document.getElementById('editorAntiCheat')?.value === 'on';
       const description = document.getElementById('editorDescription').value.trim();
 
       if (!title) {
@@ -4255,6 +4336,7 @@
           tags,
           description: description || `Đề Word/PDF môn ${subject}`,
           durationMinutes,
+          antiCheatEnabled,
           mcqQuestions,
           tfQuestions,
           shortQuestions,
@@ -4360,6 +4442,7 @@
         tags,
         description: description || `Nội dung môn ${subject}`,
         durationMinutes,
+        antiCheatEnabled,
         mcqQuestions,
         tfQuestions,
         shortQuestions,
@@ -4414,6 +4497,19 @@
     function closeConfirmModal() {
       document.getElementById('confirmModal').classList.add('hidden-modal');
       pendingConfirmCallback = null;
+
+      // Khôi phục giao diện mặc định để các hộp thoại xác nhận khác không bị ảnh hưởng.
+      const ok = document.getElementById('confirmModalOkBtn');
+      if (ok) {
+        ok.textContent = 'Xác nhận';
+        ok.classList.remove('bg-rose-700');
+        ok.classList.add('bg-blue-700');
+      }
+      const cancel = document.querySelector('#confirmModal button[onclick]');
+      if (cancel) {
+        cancel.textContent = 'Hủy';
+        cancel.onclick = closeConfirmModal;
+      }
     }
 
     document.getElementById('confirmModalOkBtn').addEventListener('click', () => {
@@ -4421,6 +4517,170 @@
       closeConfirmModal();
       if (typeof fn === 'function') fn();
     });
+
+    // =========================================================================
+    // CHẾ ĐỘ THI TOÀN MÀN HÌNH & CHỐNG THOÁT NHẦM
+    // =========================================================================
+    let natechExitPromptOpen = false;
+    let natechFullscreenPromptOpen = false;
+
+    // Theo dõi khi tab bị ẩn: nếu thí sinh quay lại trước 5 giây thì hủy đếm;
+    // nếu quá 5 giây thì tự động chấm điểm, lưu lịch sử và kết thúc bài.
+    function clearNatechTabSwitchTimer() {
+      if (natechTabSwitchTimer) {
+        clearTimeout(natechTabSwitchTimer);
+        natechTabSwitchTimer = null;
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!isNatechExamActive() || natechSubmitInProgress || !activeQuiz?.antiCheatEnabled) return;
+      if (document.hidden) {
+        clearNatechTabSwitchTimer();
+        natechTabHiddenAt = Date.now();
+        natechTabSwitchTimer = setTimeout(() => {
+          natechTabSwitchTimer = null;
+          if (isNatechExamActive() && document.hidden && !natechSubmitInProgress && Date.now() - natechTabHiddenAt >= 5000) {
+            submitQuiz('tab_switch');
+          }
+        }, 5000);
+      } else {
+        const hiddenDuration = natechTabHiddenAt ? Date.now() - natechTabHiddenAt : 0;
+        clearNatechTabSwitchTimer();
+        natechTabHiddenAt = 0;
+        if (hiddenDuration >= 5000 && isNatechExamActive() && !natechSubmitInProgress) {
+          submitQuiz('tab_switch');
+        }
+      }
+    });
+
+    function isNatechExamActive() {
+      const view = document.getElementById('quizView');
+      return Boolean(activeQuiz && view && !view.classList.contains('hidden'));
+    }
+
+    function requestNatechFullscreen() {
+      const root = document.documentElement;
+      try {
+        if (!document.fullscreenElement && root.requestFullscreen) {
+          const result = root.requestFullscreen();
+          if (result && typeof result.catch === 'function') result.catch(() => {});
+        }
+      } catch (e) {
+        // Một số trình duyệt hoặc chế độ nhúng không cho phép Fullscreen API.
+      }
+    }
+
+    function leaveNatechExamMode() {
+      clearNatechTabSwitchTimer();
+      natechExitPromptOpen = false;
+      natechFullscreenPromptOpen = false;
+      document.body.classList.remove('natech-exam-active');
+      const view = document.getElementById('quizView');
+      if (view) view.classList.remove('natech-exam-fullscreen');
+
+      if (document.fullscreenElement && document.exitFullscreen) {
+        try {
+          const result = document.exitFullscreen();
+          if (result && typeof result.catch === 'function') result.catch(() => {});
+        } catch (e) {}
+      }
+
+      // Xóa cờ lịch sử bảo vệ; không tác động đến lịch sử làm bài đã lưu.
+      try {
+        if (window.location.hash.startsWith('#quiz=')) {
+          history.replaceState(null, '', window.location.pathname + window.location.search);
+        }
+      } catch (e) {}
+    }
+
+    function promptNatechExitOnce() {
+      if (!isNatechExamActive() || natechExitPromptOpen) return;
+      natechExitPromptOpen = true;
+      openConfirmModal(
+        'Bạn muốn thoát phần làm bài?',
+        'Bài làm của bạn hiện chưa được nộp. Nếu chỉ bấm nhầm, hãy chọn “Ở lại làm bài” để tiếp tục.',
+        () => {
+          natechExitPromptOpen = false;
+          leaveNatechExamMode();
+          const id = activeQuiz && activeQuiz.id;
+          if (id) openQuizDetailView(id);
+          else goHome();
+        }
+      );
+      const ok = document.getElementById('confirmModalOkBtn');
+      if (ok) {
+        ok.textContent = 'Thoát bài';
+        ok.classList.remove('bg-blue-700');
+        ok.classList.add('bg-rose-700');
+      }
+      const cancel = document.querySelector('#confirmModal button[onclick="closeConfirmModal()"]');
+      if (cancel) {
+        cancel.textContent = 'Ở lại làm bài';
+        cancel.onclick = () => {
+          closeConfirmModal();
+          natechExitPromptOpen = false;
+          requestNatechFullscreen();
+        };
+      }
+    }
+
+    // Nút Back của trình duyệt: giữ nguyên bài đang làm và hỏi trước khi rời.
+    window.addEventListener('popstate', () => {
+      if (!isNatechExamActive()) return;
+      try {
+        history.pushState({ natechQuizGuard: true }, '', window.location.href);
+      } catch (e) {}
+      promptNatechExitOnce();
+    });
+
+    // Chặn thao tác đóng/tải lại tab bằng hộp thoại cảnh báo gốc của trình duyệt.
+    window.addEventListener('beforeunload', (event) => {
+      if (!isNatechExamActive()) return;
+      event.preventDefault();
+      event.returnValue = '';
+    });
+
+    // Nếu thí sinh bấm ESC để thoát Fullscreen, hỏi xem có muốn tiếp tục hay thoát bài.
+    document.addEventListener('fullscreenchange', () => {
+      if (!isNatechExamActive() || document.fullscreenElement || natechFullscreenPromptOpen) return;
+      natechFullscreenPromptOpen = true;
+      openConfirmModal(
+        'Bạn đã rời chế độ toàn màn hình',
+        'Bạn có muốn quay lại màn hình làm bài không? Hãy chọn “Tiếp tục làm bài” nếu vừa bấm nhầm.',
+        () => {
+          natechFullscreenPromptOpen = false;
+          leaveNatechExamMode();
+          const id = activeQuiz && activeQuiz.id;
+          if (id) openQuizDetailView(id);
+          else goHome();
+        }
+      );
+      const ok = document.getElementById('confirmModalOkBtn');
+      if (ok) {
+        ok.textContent = 'Thoát bài';
+        ok.classList.remove('bg-blue-700');
+        ok.classList.add('bg-rose-700');
+      }
+      const cancel = document.querySelector('#confirmModal button[onclick="closeConfirmModal()"]');
+      if (cancel) {
+        cancel.textContent = 'Tiếp tục làm bài';
+        cancel.onclick = () => {
+          closeConfirmModal();
+          natechFullscreenPromptOpen = false;
+          requestNatechFullscreen();
+        };
+      }
+    });
+
+    // Chặn phím tắt quay lại trang trong một số trình duyệt; không can thiệp phím nhập liệu.
+    window.addEventListener('keydown', (event) => {
+      if (!isNatechExamActive()) return;
+      if ((event.altKey && event.key === 'ArrowLeft') || (event.altKey && event.key === 'ArrowRight')) {
+        event.preventDefault();
+        promptNatechExitOnce();
+      }
+    }, true);
 
     function initApp() {
       try {
